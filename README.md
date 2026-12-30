@@ -2,6 +2,10 @@
 
 An ablation study comparing an **autoregressive** language model and a **masked diffusion language model (MDLM)** on the task of zero-shot text restoration: filling in masked/corrupted spans of a document without any task-specific fine-tuning.
 
+**Main result:** averaged over 2,400 restorations, the masked diffusion model scores higher than the autoregressive baseline on ROUGE-L (0.752 vs. 0.445) and BERTScore (0.938 vs. 0.863), and is more than 18x faster per document. The baseline has lower (better) perplexity.
+
+Full write-up: [report (PDF)](Zero-shot_Text_Restoration_via_Diffusion_Models.pdf)
+
 ## Motivation
 
 Autoregressive (AR) language models generate text left-to-right, which makes controlled infilling awkward: they rely on Fill-in-the-Middle (FIM) prompting tricks to condition on both a prefix and a suffix. Masked diffusion language models instead generate all tokens jointly through iterative denoising, making bidirectional infilling a native operation rather than a prompting workaround.
@@ -33,7 +37,9 @@ src/
   eval.py             # ROUGE-L / BERTScore / perplexity computation
 tests/                # unit tests, run entirely against mock/toy data
 run_experiment.ipynb  # Colab entrypoint: runs the full ablation study with real models
-data/experiment_results/  # exported results (CSV, JSON) and plots from the ablation run
+data/
+  ablation_study_results/      # results (CSV, JSON) and plots of the main ablation
+  appendix_A_timesteps_MDLM/   # extra run: MDLM from 1 to 128 denoising steps
 ```
 
 ## Getting started
@@ -47,14 +53,23 @@ The test suite and all local development run exclusively against dummy/mock infe
 
 ## Results
 
-Aggregated results from the full ablation run (2,400 restoration/evaluation records, spanning both models, both corruption types, and three masking ratios) are in [data/experiment_results/](data/experiment_results/):
+100 WikiText-103 documents, two corruption types and three masking ratios, for one Qwen configuration and three MDLM timestep settings: 2,400 restorations on a single Colab T4 GPU.
 
-- `ablation_results.csv` / `ablation_results.json` — per-record scores (ROUGE-L, BERTScore, perplexity, latency) and configuration.
-- `model_headline_summary.png` — overall AR vs. MDLM comparison.
-- `corruption_type_comparison.png` — span vs. random-token masking.
-- `rouge_l_f1_vs_ratio.png`, `bertscore_f1_vs_ratio.png` — quality degradation as masking ratio increases.
-- `mdlm_timesteps_tradeoff.png` — MDLM quality vs. number of denoising steps (inference-cost trade-off).
-- `perplexity_distribution.png` — fluency of restored text.
+| Model | ROUGE-L F1 | BERTScore F1 | Perplexity (geometric mean) | Latency (s) |
+|---|---:|---:|---:|---:|
+| Qwen2.5-Coder-0.5B (FIM) | 0.445 | 0.863 | **16.2** | 5.74 |
+| MDLM | **0.752** | **0.938** | 143.3 | **0.31** |
+
+- **Scattered gaps are where the baseline breaks.** Going from one contiguous gap to random missing words, Qwen's ROUGE-L falls from 0.672 to 0.219, while MDLM goes from 0.740 to 0.765.
+- **Few denoising steps are enough.** With 4 steps instead of 16, MDLM's average BERTScore drops by about 0.002 and latency falls from 0.52 s to 0.14 s.
+
+![BERTScore by masking ratio](data/ablation_study_results/bertscore_f1_vs_ratio.png)
+
+![MDLM quality and latency by number of denoising steps](data/ablation_study_results/mdlm_timesteps_tradeoff.png)
+
+**Limitations.** The comparison is not perfectly matched: Qwen2.5-Coder is about 4x larger and trained mainly on code, while MDLM is trained on web text. For scattered gaps Qwen needs one prompt per missing word, which also affects its latency. Perplexity is measured with GPT-2, itself autoregressive, and may favor Qwen.
+
+All per-restoration scores and the other plots are in [data/ablation_study_results/](data/ablation_study_results/).
 
 ## License
 
